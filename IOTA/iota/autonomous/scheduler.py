@@ -46,6 +46,8 @@ class AutonomousScheduler:
         self.is_paused = False
         self.cycle_count = 0
         self.latest_cycle_metrics: Dict[str, Any] = {}
+        self.dedup_state_path = os.path.join(self.promoter.approved_dir, "dedup_state.json")
+        self.dedup.load_state(self.dedup_state_path)
 
     def run_single_cycle(
         self,
@@ -75,6 +77,22 @@ class AutonomousScheduler:
             queue = self.registry.get_queue()
         metrics["docs_discovered"] = len(queue)
 
+        # Pre-load model once for curiosity scoring, baseline retention, and training
+        candidate_model = IOTAModel()
+        init_ckpt = base_checkpoint or self.promoter.latest_approved_link
+        has_prior = os.path.exists(init_ckpt)
+        if has_prior:
+            candidate_model.load(init_ckpt)
+            if hasattr(candidate_model, "store") and hasattr(candidate_model.store, "max_particles"):
+                candidate_model.store.max_particles = max(
+                    candidate_model.store.max_particles,
+                    len(candidate_model.store.particles) + 32768,
+                    131072,
+                )
+        else:
+            candidate_model.initialize({"max_particles": 131072, "max_context": 32, "budget_per_byte": 64})
+        candidate_model.freeze()
+
         accepted_docs = []
         for doc in queue[:max_docs_per_cycle]:
             if time.perf_counter() - t_cycle_start >= max_cycle_time_sec:
@@ -94,12 +112,16 @@ class AutonomousScheduler:
 
             metrics["docs_acquired"] += 1
 
-            # 3. Extract text
+            # 3. Extract text (and discover same-domain HTML links)
+            ctype = fetch_meta.get("content_type", "text/plain")
             clean_text, ext_meta = self.extractor.extract(
                 raw_bytes,
-                content_type=fetch_meta.get("content_type", "text/plain"),
+                content_type=ctype,
                 url=doc.url,
             )
+            if "html" in ctype.lower():
+                for link in self.extractor.extract_links(raw_bytes, doc.url, max_links=5):
+                    self.registry.enqueue_document(link, category=doc.category)
 
             # 4. Filter PII & evaluate quality
             passed, filtered_text, filter_meta = self.filter.filter_and_clean(clean_text)
@@ -116,8 +138,12 @@ class AutonomousScheduler:
             if len(filtered_text) > 10000:
                 filtered_text = filtered_text[:10000]
 
-            # 6. Score priority with curiosity
-            p_scores = self.curiosity.compute_priority(filtered_text, category=doc.category)
+            # 6. Score priority with curiosity (true novelty + predictive uncertainty)
+            p_scores = self.curiosity.compute_priority(
+                filtered_text,
+                model=candidate_model,
+                category=doc.category,
+            )
             doc.priority_score = p_scores["priority_q"]
             doc.clean_text = filtered_text
             doc.status = "accepted"
@@ -139,6 +165,9 @@ class AutonomousScheduler:
             self.latest_cycle_metrics = metrics
             return metrics
 
+        # Order by curiosity priority descending before building partitions
+        accepted_docs.sort(key=lambda d: d["priority"], reverse=True)
+
         # 7. Build Causal Training & Validation Partitions
         train_docs, val_docs, test_docs = self.dataset_builder.split_documents(accepted_docs)
         train_stream = self.dataset_builder.build_stream(train_docs)[:25000]
@@ -148,21 +177,7 @@ class AutonomousScheduler:
             val_stream = train_stream[split_idx:]
             train_stream = train_stream[:split_idx]
 
-        # 8. Load Model & Measure Pre-Update Baseline (single checkpoint load)
-        candidate_model = IOTAModel()
-        init_ckpt = base_checkpoint or self.promoter.latest_approved_link
-        has_prior = os.path.exists(init_ckpt)
-        if has_prior:
-            candidate_model.load(init_ckpt)
-            if hasattr(candidate_model, "store") and hasattr(candidate_model.store, "max_particles"):
-                candidate_model.store.max_particles = max(
-                    candidate_model.store.max_particles,
-                    len(candidate_model.store.particles) + 32768,
-                    131072,
-                )
-        else:
-            candidate_model.initialize({"max_particles": 131072, "max_context": 32, "budget_per_byte": 64})
-
+        # 8. Measure Pre-Update Baseline (candidate_model already loaded)
         prior_bpb: Optional[float] = None
         if has_prior and val_stream:
             prior_bpb = self.evaluator.evaluate_stream(candidate_model, val_stream)["bits_per_byte"]
@@ -210,6 +225,8 @@ class AutonomousScheduler:
         promoted, reason = self.promoter.promote_candidate(
             candidate_ckpt, val_results, retention_results
         )
+        if promoted:
+            self.dedup.save_state(self.dedup_state_path)
         metrics["promoted"] = promoted
         metrics["promotion_reason"] = reason
         metrics["status"] = "success" if promoted else "candidate_rejected"

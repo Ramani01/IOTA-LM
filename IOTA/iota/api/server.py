@@ -85,6 +85,28 @@ class IOTAAPIHandler(BaseHTTPRequestHandler):
 
             max_bytes = req_data.get("max_tokens", 150)
             temperature = req_data.get("temperature", 0.7)
+            stream = bool(req_data.get("stream", False))
+
+            if stream and self.engine.model:
+                from chat import chat_turn_stream
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Access-Control-Allow-Origin", "127.0.0.1")
+                self.end_headers()
+                cid = f"chatcmpl-{int(time.time())}"
+                for chunk in chat_turn_stream(self.engine.model, user_msg, max_bytes=max_bytes, temperature=temperature):
+                    event = {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "model": "IOTA-LM",
+                        "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}],
+                    }
+                    self.wfile.write(f"data: {json.dumps(event)}\n\n".encode("utf-8"))
+                    self.wfile.flush()
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+                return
 
             from chat import chat_turn
             if self.engine.model:

@@ -84,6 +84,34 @@ class PredictionEngine:
     # Main prediction
     # ------------------------------------------------------------------
 
+    def calibrate_discounts(self, particles: list[Any]) -> tuple[float, float, float]:
+        """Estimate Modified Kneser-Ney discounts (D1, D2, D3+) from count-of-counts."""
+        c1 = c2 = c3 = c4 = 0
+        for p in particles:
+            raw = getattr(p, "counts", None)
+            if raw is None:
+                continue
+            nz = np.flatnonzero(raw)
+            if len(nz) == 0:
+                continue
+            vals = raw[nz]
+            c1 += int(np.count_nonzero(vals == 1))
+            c2 += int(np.count_nonzero(vals == 2))
+            c3 += int(np.count_nonzero(vals == 3))
+            c4 += int(np.count_nonzero(vals == 4))
+
+        denom = c1 + 2 * c2
+        if denom <= 0 or c1 <= 0:
+            return 0.50, 0.75, 0.85
+        Y = float(c1) / float(denom)
+        d1 = 1.0 - 2.0 * Y * (float(c2) / float(c1)) if c1 > 0 else 0.50
+        d2 = 2.0 - 3.0 * Y * (float(c3) / float(c2)) if c2 > 0 else 0.75
+        d3 = 3.0 - 4.0 * Y * (float(c4) / float(c3)) if c3 > 0 else 0.85
+        d1 = min(0.90, max(0.25, d1))
+        d2 = min(0.92, max(0.35, d2))
+        d3 = min(0.95, max(0.45, d3))
+        return d1, d2, d3
+
     def predict_r2(
         self,
         *args,
@@ -188,7 +216,7 @@ class PredictionEngine:
 
         # Hierarchical backoff: shortest (least specific) to longest (most specific)
         # Uses Modified Kneser-Ney (multi-discount) smoothing on sparse non-zero entries
-        d1, d2, d3 = 0.50, 0.75, 0.85
+        d1, d2, d3 = self.calibrate_discounts(chain) if kwargs.get("adaptive_discount", True) else (0.50, 0.75, 0.85)
         ordered_chain = list(reversed(chain))
         curr = p0.copy()
         for p in ordered_chain:
@@ -207,6 +235,41 @@ class PredictionEngine:
             escape = (d1 * n1 + d2 * n2 + d3 * n3) / tot
             curr *= escape
             curr[nz] += (vals - disc) / tot
+
+        # 3. 1-hop Relational Graph semantic prior (top active particle's strong neighbors)
+        if store is not None and chain:
+            top_p = chain[0]
+            rels = getattr(top_p, "relationships", None)
+            if rels:
+                rel_prior = np.zeros(256, dtype=np.float64)
+                w_sum = 0.0
+                for target_id, w, _rtype in rels[:4]:
+                    if w <= 0.05:
+                        continue
+                    nbr = store.get(target_id)
+                    if nbr is not None and getattr(nbr, "total", 0) > 0:
+                        nbr_nz = np.flatnonzero(nbr.counts)
+                        if len(nbr_nz) > 0:
+                            rel_prior[nbr_nz] += w * (nbr.counts[nbr_nz].astype(np.float64) / float(nbr.total))
+                            w_sum += w
+                if w_sum > 0.0:
+                    rel_prior /= w_sum
+                    curr = 0.92 * curr + 0.08 * rel_prior
+
+        # 4. PatternDiscovery bridge (lightweight boost when recurring multi-byte pattern matches)
+        pd = kwargs.get("pattern_discovery")
+        if pd is not None and context and hasattr(pd, "_next_counts"):
+            for plen in range(min(len(context), getattr(pd, "max_len", 8)), 1, -1):
+                pat = context[-plen:]
+                nxt = pd._next_counts.get(pat)
+                if nxt:
+                    tot_pat = sum(nxt.values())
+                    if tot_pat >= getattr(pd, "min_count", 3):
+                        pat_prior = np.zeros(256, dtype=np.float64)
+                        for b_idx, cnt_val in nxt.items():
+                            pat_prior[b_idx] = float(cnt_val) / float(tot_pat)
+                        curr = 0.95 * curr + 0.05 * pat_prior
+                        break
 
         curr = np.maximum(curr, 1e-12)
         return curr / curr.sum()

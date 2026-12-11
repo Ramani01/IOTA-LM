@@ -243,6 +243,109 @@ def chat_turn(
     }
 
 
+def chat_turn_stream(
+    model: IOTAModel,
+    user_input: str,
+    max_bytes: int = 200,
+    temperature: float = 0.7,
+    rng: Optional[np.random.Generator] = None,
+    seed: int = 42,
+    top_k: int = 40,
+    top_p: float = 0.85,
+):
+    """Yield incremental decoded UTF-8 text chunks as complete codepoints are generated."""
+    if rng is None:
+        rng = np.random.default_rng(seed)
+
+    clean_input = user_input.strip()
+    is_instruct = is_instruction_model(model)
+
+    if is_instruct:
+        prompt = (
+            InstructionTrainer.USER_START
+            + clean_input.encode("utf-8")
+            + InstructionTrainer.ASSISTANT_START
+        )
+        stop_sequences = [
+            InstructionTrainer.ASSISTANT_END,
+            b"\nUser:",
+            b"\nUser",
+            b"<|im_end|>",
+            b"\x00",
+        ]
+    else:
+        raw_prompt = clean_input.encode("utf-8")
+        store = getattr(model, "_knowledge_store", getattr(model, "store", None))
+        chosen_prompt = raw_prompt
+        if store is not None and hasattr(store, "get_by_context"):
+            for L in range(min(len(raw_prompt) + 1, 32), 0, -1):
+                probe = raw_prompt + b" "
+                if L >= 2 and L < len(probe) and probe[-L - 1 : -L] != b" " and not probe[-L:].startswith(b" "):
+                    continue
+                p = store.get_by_context(probe[-L:])
+                if p is not None and getattr(p, "total", 0) > 0:
+                    break
+        prompt = chosen_prompt + b" "
+        stop_sequences = [b"\n\n", b"\n", b"\x00"]
+
+    was_frozen = getattr(model, "_frozen", False)
+    model.freeze()
+    model.reset_context()
+    for b in prompt:
+        model.observe(b)
+
+    generated = bytearray()
+    pending_cp = bytearray()
+    fsm_state = 0
+    try:
+        for _ in range(max_bytes):
+            probs = model.predict(prompt_text=clean_input)
+            mask = UTF8FSM.get_mask(fsm_state, allow_control=False)
+            masked_probs = probs * mask
+            m_sum = masked_probs.sum()
+            if m_sum < 1e-12:
+                masked_probs = probs
+                m_sum = masked_probs.sum()
+            if m_sum > 0:
+                masked_probs /= m_sum
+
+            if temperature <= 0.05:
+                next_b = int(np.argmax(masked_probs))
+            else:
+                sorted_indices = np.argsort(masked_probs)[::-1]
+                sorted_probs = masked_probs[sorted_indices]
+                if 0.0 < top_p < 1.0:
+                    cum_probs = np.cumsum(sorted_probs)
+                    cutoff_idx = max(1, min(int(np.searchsorted(cum_probs, top_p)) + 1, len(sorted_indices)))
+                    sorted_indices = sorted_indices[:cutoff_idx]
+                    sorted_probs = sorted_probs[:cutoff_idx]
+                if 0 < top_k < len(sorted_indices):
+                    sorted_indices = sorted_indices[:top_k]
+                    sorted_probs = sorted_probs[:top_k]
+                log_p = np.log(np.maximum(sorted_probs, 1e-30)) / max(temperature, 1e-4)
+                log_p -= log_p.max()
+                scaled_p = np.exp(log_p)
+                scaled_p /= scaled_p.sum()
+                next_b = int(rng.choice(sorted_indices, p=scaled_p))
+
+            generated.append(next_b)
+            pending_cp.append(next_b)
+            model.observe(next_b)
+            fsm_state = UTF8FSM.next_state(fsm_state, next_b)
+
+            if any(generated.endswith(seq) for seq in stop_sequences):
+                break
+
+            if fsm_state == 0:
+                chunk = pending_cp.decode("utf-8", errors="replace")
+                pending_cp.clear()
+                if chunk:
+                    yield chunk
+    finally:
+        if not was_frozen:
+            model.unfreeze()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="IOTA-LM Interactive Assistant Chat.")
     parser.add_argument("--checkpoint", default=_default_checkpoint(), help="Path to checkpoint.")

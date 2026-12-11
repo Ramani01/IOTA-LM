@@ -7,6 +7,7 @@ timestamp).
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -102,9 +103,14 @@ class CheckpointManager:
         # Compute checksum over header + payloads
         checksum = hashlib.sha256(payload).digest()
 
-        with open(path, "wb") as f:
-            f.write(payload)
-            f.write(checksum)
+        if str(path).endswith(".gz"):
+            with gzip.open(path, "wb", compresslevel=6) as f:
+                f.write(payload)
+                f.write(checksum)
+        else:
+            with open(path, "wb") as f:
+                f.write(payload)
+                f.write(checksum)
 
         return hashlib.sha256(payload).hexdigest()
 
@@ -133,7 +139,11 @@ class CheckpointManager:
             raise FileNotFoundError(f"Checkpoint not found: {path}")
 
         with open(path, "rb") as f:
-            data = f.read()
+            raw = f.read()
+        if raw[:2] == b"\x1f\x8b":
+            data = gzip.decompress(raw)
+        else:
+            data = raw
 
         if len(data) < HEADER_SIZE + 32:
             raise ValueError("Checkpoint file too small to be valid.")

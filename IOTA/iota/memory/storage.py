@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from typing import Any, Optional
 
@@ -177,29 +178,25 @@ class KnowledgeStore:
             self._total_bytes_est += p.__sizeof__()
 
     def save(self, path: str) -> None:
-        """Serialise the store to a JSON file at *path*.
-
-        Parameters
-        ----------
-        path:
-            File system path for the output file.
-        """
+        """Serialise the store to a JSON (or gzipped .json.gz) file at *path*."""
         data = self.to_dict()
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, separators=(",", ":"))
+        if str(path).endswith(".gz"):
+            with gzip.open(path, "wt", encoding="utf-8", compresslevel=6) as fh:
+                json.dump(data, fh, separators=(",", ":"))
+        else:
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(data, fh, separators=(",", ":"))
 
     def load(self, path: str) -> None:
-        """Deserialise the store from a JSON file at *path*.
-
-        Existing data is **replaced**.
-
-        Parameters
-        ----------
-        path:
-            File system path of a file previously created by :meth:`save`.
-        """
-        with open(path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+        """Deserialise the store from a JSON (or gzipped .json.gz) file at *path*."""
+        with open(path, "rb") as raw_fh:
+            magic = raw_fh.read(2)
+        if magic == b"\x1f\x8b":
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                data = json.load(fh)
+        else:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
         self.from_dict(data)
 
 

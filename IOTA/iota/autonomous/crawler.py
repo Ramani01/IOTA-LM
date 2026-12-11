@@ -9,6 +9,7 @@ import time
 import urllib.parse
 import urllib.request
 import urllib.error
+import urllib.robotparser
 from typing import Any, Dict, Optional, Tuple
 
 
@@ -52,6 +53,30 @@ class PoliteCrawler:
         self.user_agent = user_agent
         self.bytes_downloaded_today = 0
         self.domain_last_request_time: Dict[str, float] = {}
+        self._robots_cache: Dict[str, Optional[urllib.robotparser.RobotFileParser]] = {}
+
+    def is_allowed_by_robots(self, url: str) -> bool:
+        """Check cached robots.txt rules for *url*; fails open only if robots.txt is unavailable."""
+        parsed = urllib.parse.urlparse(url)
+        domain = parsed.netloc.lower()
+        if not domain:
+            return False
+        if domain not in self._robots_cache:
+            robots_url = f"{parsed.scheme}://{domain}/robots.txt"
+            rp = urllib.robotparser.RobotFileParser()
+            rp.set_url(robots_url)
+            try:
+                req = urllib.request.Request(robots_url, headers={"User-Agent": self.user_agent})
+                with urllib.request.urlopen(req, timeout=min(self.timeout_seconds, 4.0)) as resp:
+                    lines = resp.read(65536).decode("utf-8", errors="ignore").splitlines()
+                rp.parse(lines)
+                self._robots_cache[domain] = rp
+            except Exception:
+                self._robots_cache[domain] = None
+        rp = self._robots_cache.get(domain)
+        if rp is None:
+            return True
+        return rp.can_fetch(self.user_agent, url)
 
     def is_destination_safe(self, hostname: str) -> Tuple[bool, str]:
         """Resolve hostname and verify resolved IP does not fall in private or link-local subnets."""
@@ -100,11 +125,13 @@ class PoliteCrawler:
         if not safe:
             raise SSRFSecurityError(f"SSRF violation for {url}: {reason}")
 
-        # 2. Daily Quota Check
+        # 2. Daily Quota & robots.txt Check
         if self.bytes_downloaded_today >= self.daily_quota_bytes:
             raise QuotaExceededError(
                 f"Daily download quota of {self.daily_quota_bytes/(1024*1024):.1f} MiB reached."
             )
+        if not self.is_allowed_by_robots(url):
+            raise PermissionError(f"Disallowed by robots.txt: {url}")
 
         # 3. Rate Limit
         self.check_rate_limit(hostname, min_interval_sec)

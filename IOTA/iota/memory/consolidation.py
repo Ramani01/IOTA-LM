@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 from typing import TYPE_CHECKING, Optional
 import numpy as np
 
@@ -24,30 +25,18 @@ class ConsolidationEngine:
     def __init__(self, min_utility: float = 0.01, merge_threshold: float = 0.95) -> None:
         self.min_utility = min_utility
         self.merge_threshold = merge_threshold
+        self._scan_cursor: int = 0
 
     def evict_candidates(self, store: KnowledgeStore, n: int) -> list[int]:
-        """Identify *n* particles with lowest utility scores.
-
-        Parameters
-        ----------
-        store:
-            The KnowledgeStore holding particles.
-        n:
-            Maximum number of particle IDs to return.
-
-        Returns
-        -------
-        list[int]
-            List of particle IDs sorted by utility ascending.
-        """
+        """Identify *n* particles with lowest utility scores in O(N log n)."""
         if not store.particles or n <= 0:
             return []
-        candidates = [
+        candidates = (
             p for p in store.particles.values()
             if b"Assistant:" not in p.context and b"User:" not in p.context
-        ]
-        sorted_p = sorted(candidates, key=lambda p: (p.utility, -p.access_count))
-        return [p.particle_id for p in sorted_p[:n]]
+        )
+        lowest = heapq.nsmallest(n, candidates, key=lambda p: (p.utility, -p.access_count))
+        return [p.particle_id for p in lowest]
 
     def consolidate(self, store: KnowledgeStore) -> int:
         """Prune low-utility or excess particles from *store*.
@@ -78,14 +67,23 @@ class ConsolidationEngine:
                 store.evict(pid)
                 evicted += 1
 
-        # Also prune dead particles (very low utility and accessed rarely)
-        # Bounded iteration: check at most 100 particles
-        sample_ids = list(store.particles.keys())[:100]
-        for pid in sample_ids:
-            p = store.get(pid)
-            if p is not None and p.utility < self.min_utility and p.access_count < 2:
-                store.evict(pid)
-                evicted += 1
+        # Also prune dead particles using a rotating cursor across the store
+        keys = list(store.particles.keys())
+        if keys:
+            start = self._scan_cursor % len(keys)
+            sample_ids = keys[start : start + 100]
+            self._scan_cursor = (start + 100) % len(keys)
+            for pid in sample_ids:
+                p = store.get(pid)
+                if (
+                    p is not None
+                    and p.utility < self.min_utility
+                    and p.access_count < 2
+                    and b"Assistant:" not in p.context
+                    and b"User:" not in p.context
+                ):
+                    store.evict(pid)
+                    evicted += 1
 
         return evicted
 

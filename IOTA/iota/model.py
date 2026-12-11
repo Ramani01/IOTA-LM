@@ -253,6 +253,7 @@ class IOTAModel:
             context=ctx,
             prompt_text=prompt_text,
             method=method,
+            pattern_discovery=self._pattern_discovery,
         )
 
         return distribution

@@ -6,7 +6,8 @@ import html
 import json
 import re
 from html.parser import HTMLParser
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+import urllib.parse
 
 
 class SafeHTMLStripper(HTMLParser):
@@ -162,4 +163,32 @@ class SafeExtractor:
         """Safe regex-based XML tag stripping preventing XXE/Billion-Laughs vulnerabilities."""
         no_tags = re.sub(r"<[^>]+>", " ", raw_xml)
         return html.unescape(no_tags).strip()
+
+    def extract_links(self, raw_bytes: bytes, base_url: str, max_links: int = 10) -> List[str]:
+        """Extract clean same-domain HTTP/HTTPS links from HTML bytes."""
+        if not base_url:
+            return []
+        parsed_base = urllib.parse.urlparse(base_url)
+        base_domain = parsed_base.netloc.lower()
+        if not base_domain:
+            return []
+        try:
+            text = raw_bytes.decode("utf-8", errors="ignore")
+        except Exception:
+            return []
+        links: List[str] = []
+        seen: set[str] = set()
+        for href in re.findall(r'href=["\']([^"\'#]+)["\']', text, flags=re.IGNORECASE):
+            if href.startswith(("mailto:", "javascript:", "data:")):
+                continue
+            resolved = urllib.parse.urljoin(base_url, href)
+            p = urllib.parse.urlparse(resolved)
+            if p.scheme in ("http", "https") and p.netloc.lower() == base_domain:
+                clean = urllib.parse.urlunparse((p.scheme, p.netloc, p.path, "", "", ""))
+                if clean not in seen and clean != base_url:
+                    seen.add(clean)
+                    links.append(clean)
+                    if len(links) >= max_links:
+                        break
+        return links
 
