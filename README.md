@@ -164,7 +164,7 @@ python chat.py --checkpoint checkpoints/approved/latest_approved.json --prompt "
 python cli.py doctor          # Verify environment & subsystem health
 python cli.py status          # Show active approved model size & rollback depth
 python cli.py sources list    # List configured open-knowledge sources
-python cli.py serve --host 127.0.0.1 --port 8080   # Start private local HTTP API server (requires IOTA_API_KEY or .iota_api_key)
+python cli.py serve --host 127.0.0.1 --port 8080   # Start local HTTP API server
 ```
 
 ---
