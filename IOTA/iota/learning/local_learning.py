@@ -115,9 +115,8 @@ class LocalLearningLaw:
             if particle is None:
                 continue
 
-            # Evaluate this particle's own local distribution
-            p_dist = particle.predict()
-            p_prob = float(p_dist[target])
+            # Evaluate this particle's own local Laplace probability for target (zero-allocation scalar)
+            p_prob = (float(particle.counts[target]) + 1.0) / (float(particle.total) + 256.0)
 
             # Compute delta
             delta = self.delta_utility(

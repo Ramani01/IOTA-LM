@@ -149,9 +149,10 @@ class InformationParticle:
         """
         if len(self.relationships) >= self.MAX_RELATIONSHIPS:
             return False
-        weight = float(np.clip(weight, 0.0, 1.0))
+        w = float(weight)
+        weight = 0.0 if w < 0.0 else (1.0 if w > 1.0 else w)
         # Avoid duplicates
-        for i, (tid, _, _) in enumerate(self.relationships):
+        for tid, _, _ in self.relationships:
             if tid == target_id:
                 return False
         self.relationships.append((target_id, weight, rtype))
@@ -171,7 +172,8 @@ class InformationParticle:
         """
         for i, (tid, w, rt) in enumerate(self.relationships):
             if tid == target_id:
-                new_w = float(np.clip(w + delta_w, 0.0, 1.0))
+                nw = w + delta_w
+                new_w = 0.0 if nw < 0.0 else (1.0 if nw > 1.0 else float(nw))
                 self.relationships[i] = (tid, new_w, rt)
                 return
 
@@ -183,8 +185,10 @@ class InformationParticle:
         decay:
             Decay amount subtracted from each weight; result clamped to 0.
         """
+        if not self.relationships:
+            return
         self.relationships = [
-            (tid, float(np.clip(w - decay, 0.0, 1.0)), rt)
+            (tid, 0.0 if w - decay < 0.0 else (1.0 if w - decay > 1.0 else float(w - decay)), rt)
             for tid, w, rt in self.relationships
         ]
 

@@ -49,6 +49,7 @@ class KnowledgeStore:
         self.max_relationships: int = max_relationships
         self.particles: dict[int, InformationParticle] = {}
         self.context_index: dict[bytes, int] = {}
+        self._total_bytes_est: int = 0
 
 
     # ------------------------------------------------------------------
@@ -70,6 +71,12 @@ class KnowledgeStore:
         InformationParticle
             Existing or newly created particle.
         """
+        existing_pid = self.context_index.get(context)
+        if existing_pid is not None:
+            existing = self.particles.get(existing_pid)
+            if existing is not None:
+                return existing
+
         particle_id = self._fnv1a_hash(context)
         if particle_id in self.particles:
             return self.particles[particle_id]
@@ -77,6 +84,7 @@ class KnowledgeStore:
         particle = InformationParticle(context=context, created_at=step)
         self.particles[particle_id] = particle
         self.context_index[context] = particle_id
+        self._total_bytes_est += particle.__sizeof__()
         return particle
 
     def get(self, particle_id: int) -> Optional[InformationParticle]:
@@ -123,6 +131,7 @@ class KnowledgeStore:
         particle = self.particles.pop(particle_id, None)
         if particle is not None:
             self.context_index.pop(particle.context, None)
+            self._total_bytes_est = max(0, self._total_bytes_est - particle.__sizeof__())
 
     # ------------------------------------------------------------------
     # Size / memory
@@ -139,14 +148,8 @@ class KnowledgeStore:
         return len(self.particles)
 
     def total_bytes(self) -> int:
-        """Estimate the total memory footprint of all particles in bytes.
-
-        Returns
-        -------
-        int
-            Sum of :meth:`InformationParticle.__sizeof__` for all particles.
-        """
-        return sum(p.__sizeof__() for p in self.particles.values())
+        """Estimate the total memory footprint of all particles in bytes in O(1)."""
+        return self._total_bytes_est
 
     # ------------------------------------------------------------------
     # Serialisation
@@ -166,10 +169,12 @@ class KnowledgeStore:
         self.max_particles = int(data.get("max_particles", self.max_particles))
         self.particles = {}
         self.context_index = {}
+        self._total_bytes_est = 0
         for pid_str, pdict in data.get("particles", {}).items():
             p = InformationParticle.from_dict(pdict)
             self.particles[p.particle_id] = p
             self.context_index[p.context] = p.particle_id
+            self._total_bytes_est += p.__sizeof__()
 
     def save(self, path: str) -> None:
         """Serialise the store to a JSON file at *path*.
