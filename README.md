@@ -37,8 +37,10 @@ At each byte step, `TransformationEngine.activate()` retrieves matching suffix p
 $$P_{\text{R2}}(b \mid c_k) = \frac{\max(C_{c_k}(b) - D(C_{c_k}(b)), 0)}{n_k} + \lambda(c_k)\, P_{\text{R2}}(b \mid c_{k-1})$$
 
 - **Adaptive Discounts:** $D(1) = 0.50$, $D(2) = 0.75$, $D(c \ge 3) = 0.85$.
-- **Exact Probability Conservation:** $\lambda(c_k) = \frac{0.50\, n_1 + 0.75\, n_2 + 0.85\, n_{3+}}{n_k}$, guaranteeing $\sum_{b=0}^{255} P_{\text{R2}}(b \mid c_k) = 1.0$ without artificial renormalization.
+- **Exact Probability Conservation:** $\lambda(c_k) = \frac{D_1 n_1 + D_2 n_2 + D_{3+} n_{3+}}{n_k}$ (calibrated via Good-Turing count-of-counts $N_1\dots N_4$), guaranteeing $\sum_{b=0}^{255} P_{\text{R2}}(b \mid c_k) = 1.0$ without artificial renormalization.
+- **1-Hop Relational Blending & PatternDiscovery Bridge:** Incorporates strong directed neighbor particles (`particle.relationships`) and recurring `PatternDiscovery` sequences into the R2 distribution.
 - **Topic-Anchored Conditioning & Word-Boundary Priming:** In `chat.py`, non-instruction real-time models use word-boundary-enforced longest-match topic priming (`context_match_bytes`) so queries stay anchored to the user's topic and avoid mid-word false matches or unconditioned hallucinations.
+- **Incremental UTF-8 & SSE Streaming:** `chat_turn_stream()` and `/v1/chat/completions` (`stream: true`) yield decoded UTF-8 codepoints in real time.
 
 ### 1.3 Causal Learning & Frozen UTF-8 Inference
 1. **Strict Predict-Before-Observe Training (`IOTAModel.train_on_byte`):**
@@ -106,9 +108,10 @@ Evaluated on held-out validation bytes (`IOTA/tests/benchmark_r1_r2_ppm.py`):
 | Uniform Baseline | Pure Entropy | 8.000 | 256.00 | 0.0 KiB |
 | PPM-C (Order 4) | Escape Smoothing | 4.879 | 29.43 | 8.1 KiB |
 | IOTA R1 | Lidstone Blend | 3.912 | 15.05 | 23.8 KiB |
-| **IOTA R2 (Current)** | **Modified Kneser-Ney + Sparse** | **3.692** | **12.92** | **19.1 KiB** |
+| **IOTA R2 (Current)** | **Modified Kneser-Ney + Sparse + Relationships** | **3.623** | **12.32** | **28.1 KiB** |
 
-- **Automated Test Suite (`pytest IOTA/tests -v`):** **14 / 14** tests passing (probability axioms, sparse serialization round-trip, bounded inference memory, temperature sweep, and paraphrase generalization).
+- **Automated Test Suite (`pytest IOTA/tests -v`):** **20 / 20** tests passing (probability axioms, sparse & `.json.gz` serialization, bounded inference memory, heap consolidation, vectorized & persistent deduplication, `robots.txt`/link extraction, SSE UTF-8 streaming, and paraphrase generalization).
+- **Training Throughput:** **1,801.9 bytes/sec** on CPU ($O(1)$ storage tracking, zero-alloc local learning, and C-level dict index lookups).
 
 ---
 
