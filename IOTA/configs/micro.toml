@@ -1,0 +1,30 @@
+[model]
+max_particles = 16384
+max_context = 32
+max_relationships = 24
+budget_per_byte = 64
+learning_rate = 0.05
+utility_alpha = 1.0
+utility_beta = 0.005
+utility_gamma = 0.0005
+smoothing_alpha = 0.01
+temperature = 0.7
+consolidation_interval = 5000
+min_utility_threshold = 0.005
+
+[training]
+time_limit = 1200
+checkpoint_interval = 10000
+log_interval = 2000
+seed = 42
+train_frac = 0.8
+val_frac = 0.1
+
+[energy]
+lambda_ops = 0.001
+mu_access = 0.001
+nu_storage = 0.0001
+
+[model_size]
+max_bytes = 67108864
+

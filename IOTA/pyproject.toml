@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iota-lm"
+version = "0.1.0"
+description = "Information-Oriented Transformation Architecture Language Model"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "IOTA-LM Research Team"}]
+dependencies = [
+    "numpy>=1.24",
+    "pytest>=7.0",
+]
+
+[project.scripts]
+iota-train = "train:main"
+iota-evaluate = "evaluate:main"
+iota-generate = "generate:main"
+iota-benchmark = "benchmark:main"
+

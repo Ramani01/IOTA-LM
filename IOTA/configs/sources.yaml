@@ -1,0 +1,63 @@
+sources:
+  - id: "wikimedia_rest"
+    name: "Wikimedia REST API (Simple English)"
+    domain: "simple.wikipedia.org"
+    base_url: "https://simple.wikipedia.org/api/rest_v1/page/random/summary"
+    category: "general_knowledge"
+    license: "CC-BY-SA-4.0"
+    permitted: true
+    dynamic: true
+    rate_limit_req_per_sec: 1.0
+    robots_txt_url: "https://simple.wikipedia.org/robots.txt"
+    reliability: 0.90
+    max_document_bytes: 524288
+
+  - id: "en_wikipedia_rest"
+    name: "Wikipedia English REST API (Random Summary)"
+    domain: "en.wikipedia.org"
+    base_url: "https://en.wikipedia.org/api/rest_v1/page/random/summary"
+    category: "encyclopedia"
+    license: "CC-BY-SA-4.0"
+    permitted: true
+    dynamic: true
+    rate_limit_req_per_sec: 1.0
+    robots_txt_url: "https://en.wikipedia.org/robots.txt"
+    reliability: 0.95
+    max_document_bytes: 524288
+
+  - id: "python_docs"
+    name: "Python Official Documentation"
+    domain: "docs.python.org"
+    base_url: "https://docs.python.org/3/tutorial/index.html"
+    category: "programming"
+    license: "PSF-2.0"
+    permitted: true
+    rate_limit_req_per_sec: 0.5
+    robots_txt_url: "https://docs.python.org/robots.txt"
+    reliability: 0.98
+    max_document_bytes: 1048576
+
+  - id: "gutenberg_public"
+    name: "Project Gutenberg (Public Domain Philosophy & Science)"
+    domain: "www.gutenberg.org"
+    base_url: "https://www.gutenberg.org/cache/epub/1497/pg1497.txt"
+    category: "foundational_texts"
+    license: "Public Domain (US)"
+    permitted: true
+    rate_limit_req_per_sec: 0.2
+    robots_txt_url: "https://www.gutenberg.org/robots.txt"
+    reliability: 0.85
+    max_document_bytes: 1048576
+
+  - id: "open_textbook"
+    name: "OpenStax / Open Textbook Library"
+    domain: "open.umn.edu"
+    base_url: "https://open.umn.edu/opentextbooks"
+    category: "science_mathematics"
+    license: "CC-BY-4.0"
+    permitted: true
+    rate_limit_req_per_sec: 0.5
+    robots_txt_url: "https://open.umn.edu/robots.txt"
+    reliability: 0.95
+    max_document_bytes: 1048576
+

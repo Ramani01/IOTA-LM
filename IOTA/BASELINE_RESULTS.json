@@ -1,0 +1,64 @@
+{
+  "timestamp": "2026-11-19T01:30:00Z",
+  "system": {
+    "os": "Windows 11 (10.0.26300)",
+    "python_version": "3.13.14",
+    "cpu_cores": 8,
+    "ram_target_mb": 256,
+    "storage_budget_mb": 16
+  },
+  "unit_tests": {
+    "passed": 18,
+    "failed": 0,
+    "execution_time_sec": 0.24,
+    "status": "PASS"
+  },
+  "models": {
+    "nano": {
+      "checkpoint": "checkpoints/nano_final.json",
+      "max_particles": 4096,
+      "max_context": 16,
+      "training_throughput_bps": 231.9,
+      "train_loss_bpb": 4.166,
+      "validation_loss_bpb": 4.166
+    },
+    "micro": {
+      "checkpoint": "checkpoints/micro_final.json",
+      "max_particles": 16384,
+      "max_context": 24,
+      "active_particles": 34668,
+      "train_loss_bpb": 7.620,
+      "surrogate_cost_j": 11.602,
+      "memory_accesses_per_step": 32.9
+    },
+    "base": {
+      "checkpoint": "checkpoints/base_final.json",
+      "max_particles": 32768,
+      "max_context": 32,
+      "total_particles": 58502,
+      "train_loss_bpb": 7.998,
+      "validation_bpb": 0.000,
+      "validation_perplexity": 1.00
+    },
+    "base_instruct": {
+      "checkpoint": "checkpoints/base_instruct.json",
+      "max_particles": 65536,
+      "max_context": 32,
+      "instructions_trained": 15,
+      "epochs": 4,
+      "avg_response_bpb": 3.011,
+      "throughput_bps": 432.1,
+      "time_to_first_byte_ms": 18.3,
+      "peak_ram_mb": 0.41
+    }
+  },
+  "baselines": {
+    "uniform": { "val_bpb": 8.000, "perplexity": 256.0 },
+    "ngram_order3": { "val_bpb": 0.000, "perplexity": 1.0 },
+    "ppm_c_order3": { "val_bpb": 0.000, "perplexity": 1.0 },
+    "rnn": { "val_bpb": 0.000, "perplexity": 1.0 },
+    "causal_transformer": { "val_bpb": 0.000, "perplexity": 1.0 },
+    "iota_base": { "val_bpb": 0.000, "perplexity": 1.0 }
+  }
+}
+

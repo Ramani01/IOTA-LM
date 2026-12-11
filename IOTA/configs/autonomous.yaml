@@ -1,0 +1,54 @@
+autonomous_learning:
+  enabled: false
+  manual_training_dataset_required: false
+  learning_interval_minutes: 60
+  maximum_cycle_minutes: 10
+  require_source_approval: true
+
+internet:
+  approved_domains_only: true
+  respect_robots_txt: true
+  maximum_daily_download_mb: 10
+  maximum_document_mb: 2
+  maximum_concurrent_requests: 1
+  execute_downloaded_content: false
+  request_timeout_seconds: 15
+  user_agent: "IOTA-Autonomous-Learning-Bot/1.0 (+https://github.com/iota-lm; research-agent)"
+
+learning:
+  representation: "utf8_bytes"
+  maximum_transformations_per_byte: 16
+  continual_learning: true
+  deduplication: true
+  curiosity_alpha: 0.35  # novelty weight
+  curiosity_beta: 0.35   # predictive uncertainty weight
+  curiosity_gamma: 0.15  # relevance weight
+  curiosity_delta: 0.15  # source trust weight
+
+resources:
+  cpu_threads: 2
+  maximum_ram_mb: 256
+  model_storage_budget_mb: 16
+  thermal_protection: true
+  pause_on_battery: true
+
+validation:
+  enabled: true
+  independent_test_partition: true
+  reject_unacceptable_regressions: true
+  rollback_enabled: true
+  max_acceptable_bpb_increase: 0.10
+  min_retention_ratio: 0.95
+
+security:
+  sandbox_document_processing: true
+  block_private_network_targets: true
+  filter_personal_information: true
+  allow_self_modifying_code: false
+
+deployment:
+  bind_host: "127.0.0.1"
+  bind_port: 8080
+  background_training: true
+  validated_checkpoint_only: true
+
