@@ -12,6 +12,15 @@ build/
 venv/
 env/
 
+# Secrets, environment files & private API keys (NEVER commit to public repo)
+.env
+.env.*
+*.key
+*.pem
+secrets.*
+.iota_api_key
+IOTA/.iota_api_key
+
 # Ephemeral artifacts & archives
 *.zip
 diagnostic_results.json
