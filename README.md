@@ -42,7 +42,7 @@ $$P_{\text{R2}}(b \mid c_k) = \frac{\max(C_{c_k}(b) - D(C_{c_k}(b)), 0)}{n_k} + 
 
 ### 1.3 Causal Learning & Frozen UTF-8 Inference
 1. **Strict Predict-Before-Observe Training (`IOTAModel.train_on_byte`):**
-   - `predict()` computes $P(\text{next\_byte})$ from past context only.
+   - `predict()` computes $P(b_{\text{next}})$ from past context only.
    - Cross-entropy loss $-\log_2 P(b_{\text{actual}})$ is measured.
    - `observe(b)` updates the sliding context buffer and registers/accesses suffix particles.
    - `update(b)` applies local EMA utility updates (`LocalLearningLaw`) and count/relationship transformations (`TransformationEngine.transform`), running `ConsolidationEngine.consolidate()` periodically to respect capacity bounds.
@@ -164,7 +164,7 @@ python chat.py --checkpoint checkpoints/approved/latest_approved.json --prompt "
 python cli.py doctor          # Verify environment & subsystem health
 python cli.py status          # Show active approved model size & rollback depth
 python cli.py sources list    # List configured open-knowledge sources
-python cli.py serve --host 127.0.0.1 --port 8080   # Start local HTTP API server
+python cli.py serve --host 127.0.0.1 --port 8080   # Start private local HTTP API server (requires IOTA_API_KEY or .iota_api_key)
 ```
 
 ---
